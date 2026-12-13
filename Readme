@@ -1,0 +1,175 @@
+# CloudDesk AI — Customer Support Automation System
+
+An AI-powered customer support automation system built using **n8n, Google Gemini, and PostgreSQL**. It automates customer verification, issue classification, knowledge-base responses, ticket management, and human escalation.
+
+## 1. Problem Statement
+
+Customer support teams often spend significant time handling repetitive queries, categorizing complaints, checking customer information, and creating support tickets.
+
+CloudDesk automates this process using AI and workflow orchestration, allowing routine issues to be handled automatically while routing critical issues to human support teams.
+
+## 2. Key Features
+
+- **Customer Verification:** Verifies customers using their registered email address.
+- **Session Management:** Maintains customer identity across chat sessions.
+- **AI Issue Classification:** Classifies issues by category, sentiment, intent, and urgency.
+- **Knowledge Base Integration:** Retrieves relevant support information from PostgreSQL.
+- **Automated Responses:** Generates contextual customer-facing responses using Gemini.
+- **Priority and SLA Engine:** Calculates ticket priority and response deadlines based on subscription plans.
+- **Ticket Management:** Creates and updates support tickets in PostgreSQL.
+- **Human Escalation:** Routes serious issues to the support team through Gmail.
+- **Duplicate Notification Prevention:** Ensures an escalated ticket triggers only one notification.
+- **Error Handling:** Handles invalid customer emails and messages submitted before verification.
+
+## 3. System Architecture
+
+```text
+Customer Chat
+      |
+      v
+Session Lookup
+      |
+      v
+Customer Verification
+      |
+      v
+Pending Message Handling
+      |
+      v
+Customer Lookup
+      |
+      v
+Gemini AI Classification
+      |
+      v
+Priority & SLA Calculation
+      |
+      v
+Knowledge Base Retrieval
+      |
+      v
+Gemini Response Generation
+      |
+      v
+PostgreSQL Ticket Management
+      |
+      v
+Escalation Decision
+      |
+      +------------------+
+      |                  |
+      v                  v
+ Human Escalation    Automated Response
+      |                  |
+      v                  |
+ Gmail Notification     |
+      |                  |
+      +--------+---------+
+               |
+               v
+        Customer Response
+```
+
+## 4. Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| n8n | Workflow orchestration |
+| Google Gemini | AI classification and response generation |
+| PostgreSQL | Customer, session, ticket, and knowledge-base storage |
+| Gmail | Human escalation notifications |
+| JavaScript | Custom workflow logic and priority calculation |
+
+## 5. AI Processing
+
+The system uses two AI processing stages.
+
+**Stage 1 — Issue Classification**
+
+Gemini analyzes the customer message and identifies:
+- Category
+- Sentiment
+- Intent
+- Urgency
+- Issue summary
+- Human escalation requirement
+
+**Stage 2 — Response Generation**
+
+Gemini generates a contextual response using:
+- Customer information
+- Subscription plan
+- Original customer message
+- AI classification results
+- Retrieved knowledge-base information
+
+## 6. Priority and SLA Management
+
+The system uses deterministic business rules to calculate ticket priority and SLA.
+
+| Subscription | Critical | High | Medium | Low |
+|---|---:|---:|---:|---:|
+| Enterprise | 1 hr | 2 hrs | 4 hrs | 8 hrs |
+| Pro | 2 hrs | 4 hrs | 8 hrs | 24 hrs |
+| Free | 4 hrs | 8 hrs | 24 hrs | 48 hrs |
+
+These are configurable example policies for the CloudDesk project.
+
+## 7. Database Design
+
+The PostgreSQL database contains four primary tables:
+
+- `customers` — Customer identity and subscription information.
+- `chat_sessions` — Chat session and verification state.
+- `knowledge_base` — Support documentation and troubleshooting information.
+- `support_tickets` — Issue details, classification, priority, SLA, status, and AI response.
+
+Additional fields support pending-message handling and duplicate escalation prevention.
+
+## 8. Important Engineering Decisions
+
+**Deterministic priority calculation**
+
+AI handles language understanding, while JavaScript applies predictable priority and SLA rules. This makes business logic easier to control and test.
+
+**Pending message persistence**
+
+If a customer submits an issue before verification, the system saves the message and processes it after successful verification.
+
+**Duplicate ticket prevention**
+
+A unique session constraint and PostgreSQL UPSERT logic prevent repeated messages from creating duplicate tickets within the same session.
+
+**One-time escalation notifications**
+
+The database tracks whether an escalation notification has already been sent, preventing repeated emails for the same ticket.
+
+**Human-in-the-loop escalation**
+
+Routine questions receive automated responses, while serious issues and explicit supervisor requests are escalated.
+
+## 9. Example Use Cases
+
+1. A customer asks how to cancel a subscription — the system retrieves the cancellation instructions and responds automatically.
+2. A customer reports a login problem affecting their team — the system classifies the issue and creates a priority ticket.
+3. A customer requests to speak with a supervisor — the system escalates the ticket and notifies the support team.
+4. A customer enters an unregistered email — the system informs them that the account could not be found.
+
+## 10. Future Improvements
+
+- Retrieval-Augmented Generation (RAG) for larger knowledge bases.
+- Support dashboard for ticket monitoring.
+- Authentication and role-based access control.
+- Ticket status tracking and resolution workflows.
+- Analytics for support performance.
+- Production deployment with monitoring and logging.
+
+## 11. Project Status
+
+**Completed:** Core MVP workflow and tested customer-support scenarios.
+
+**Note:** CloudDesk is a fictional SaaS platform developed as a portfolio project to demonstrate AI-powered workflow automation, database integration, and business-oriented system design.
+
+---
+
+**Built with n8n, Google Gemini, and PostgreSQL.**
