@@ -1,0 +1,791 @@
+{
+  "name": "CloudDesk Customer Support Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {
+          "allowFileUploads": true,
+          "responseMode": "lastNode"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        304,
+        496
+      ],
+      "id": "3a3b3343-f9bb-49d3-93f1-4d44c05437dc",
+      "name": "When chat message received"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    c.customer_id,\n    c.name,\n    c.email,\n    c.company_name,\n    c.subscription_plan,\n    c.account_status,\n    cs.pending_message\nFROM chat_sessions cs\nJOIN customers c\n    ON cs.customer_id = c.customer_id\nWHERE cs.session_id = '{{ $(\"When chat message received\").first().json.sessionId }}';",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2096,
+        208
+      ],
+      "id": "3be11b91-b90a-4f46-b82e-e7479287f9d9",
+      "name": "Customer Lookup"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are the AI support classifier for CloudDesk, a B2B SaaS project management platform.\n\nCUSTOMER MESSAGE:\n{{ $(\"Select Support Message\").first().json.support_message }}\n\nCUSTOMER DETAILS:\nName: {{ $(\"Customer Lookup\").first().json.name }}\nPlan: {{ $(\"Customer Lookup\").first().json.subscription_plan }}\nAccount Status: {{ $(\"Customer Lookup\").first().json.account_status }}\n\nAnalyze the message and return:\n\n1. category: ACCOUNT, BILLING, TECHNICAL, INTEGRATION, or GENERAL.\n2. sentiment: POSITIVE, NEUTRAL, NEGATIVE, or FRUSTRATED.\n3. intent: QUESTION, TROUBLESHOOTING, BUG_REPORT, or ESCALATION.\n4. urgency: LOW, MEDIUM, HIGH, or CRITICAL.\n5. summary: Concise issue summary.\n6. requires_human: true or false.\n\nCLASSIFICATION RULES:\n\n- Routine requests such as subscription cancellation, billing questions, account information, and how-to questions should NOT automatically be escalated.\n- Cancellation, refund, or billing requests are not escalations by themselves.\n- Set intent to ESCALATION only when the customer explicitly requests a human, supervisor, or escalation.\n- Set requires_human to true for explicit human requests, serious unresolved technical problems, security risks, payment risks, or widespread outages.\n- Routine questions and requests should have requires_human = false.\n- LOW: Routine information requests.\n- MEDIUM: Normal issues or blockers.\n- HIGH: Significant disruption affecting the customer.\n- CRITICAL: Widespread outage, serious security risk, or severe business disruption.\n- Do not escalate solely because a customer is frustrated.\n\nReturn ONLY valid JSON. Do not include Markdown or explanations.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2544,
+        208
+      ],
+      "id": "2fd163d0-fe4b-498c-b9aa-124a8c9093c3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2624,
+        432
+      ],
+      "id": "1aada01b-d951-4532-a5c3-2994abdc1d75",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT COALESCE(\n    json_agg(\n        json_build_object(\n            'title', title,\n            'category', category,\n            'content', content\n        )\n    ),\n    '[]'::json\n) AS documents\nFROM knowledge_base;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3120,
+        208
+      ],
+      "id": "ce363f3d-1fee-446e-9a7c-5532d8f01a05",
+      "name": "Knowledge Base Retrival"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=\nYou are CloudDesk's professional customer support assistant.\n\nCUSTOMER:\nName: {{ $(\"Customer Lookup\").item.json.name }}\nPlan: {{ $(\"Customer Lookup\").item.json.subscription_plan }}\n\nCUSTOMER MESSAGE:\n{{ $(\"Select Support Message\").first().json.support_message }}\n\nISSUE ANALYSIS:\nCategory: {{ $(\"Calculate SLA\").item.json.category }}\nSentiment: {{ $(\"Calculate SLA\").item.json.sentiment }}\nUrgency: {{ $(\"Calculate SLA\").item.json.urgency }}\nPriority: {{ $(\"Calculate SLA\").item.json.priority }}\n\nKNOWLEDGE BASE:\n{{ JSON.stringify($json.documents) }}\n\nInstructions:\n1. Answer using the provided knowledge base wherever relevant.\n2. Never invent product features or policies.\n3. If the knowledge base does not contain a solution, acknowledge the issue and explain that support will investigate.\n4. Be empathetic, concise and professional.\n5. Do not claim the issue is resolved unless confirmed.\n6. If human escalation is required, say:\n\"I'll create a priority support ticket for our technical team to investigate.\"\n\nNever claim that a ticket has already been created or that the team has been notified.\n\n\nGenerate a natural customer-facing response.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        3344,
+        208
+      ],
+      "id": "0f7f71ce-a96d-4a9d-b493-7a81b533db9b",
+      "name": "AI Agent1"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite-preview",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        3424,
+        432
+      ],
+      "id": "d1585c43-7882-48d5-b555-77505185c721",
+      "name": "Google Gemini Chat Model1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst ai = typeof $json.output === \"string\"\n  ? JSON.parse($json.output)\n  : $json.output;\n\nconst customer = $(\"Customer Lookup\").item.json;\n\nconst slaPolicy = {\n  ENTERPRISE: { CRITICAL: 1, HIGH: 2, MEDIUM: 4, LOW: 8 },\n  PRO:        { CRITICAL: 2, HIGH: 4, MEDIUM: 8, LOW: 24 },\n  FREE:       { CRITICAL: 4, HIGH: 8, MEDIUM: 24, LOW: 48 }\n};\n\nconst plan = customer.subscription_plan;\nconst urgency = ai.urgency;\n\nconst slaHours = slaPolicy[plan]?.[urgency] ?? 48;\n\nconst priority =\n  urgency === \"CRITICAL\" ? \"URGENT\" :\n  urgency === \"HIGH\" ? \"HIGH\" :\n  urgency === \"MEDIUM\" ? \"MEDIUM\" : \"LOW\";\n\nreturn {\n  json: {\n    ...customer,\n    ...ai,\n    priority,\n    sla_hours: slaHours,\n    requires_human: ai.requires_human || urgency === \"CRITICAL\"\n  }\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2896,
+        208
+      ],
+      "id": "351bad21-83e1-4cda-acdf-e3f2c2b04ffd",
+      "name": "Calculate SLA"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f25a4b1b-fcea-4a8b-baac-91d5bbb88234",
+              "name": "text",
+              "value": "={{ $(\"AI Agent1\").first().json.output }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        4592,
+        208
+      ],
+      "id": "2cd984f6-babb-444d-8584-c7db041eb391",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    s.session_id,\n    cs.customer_id,\n    COALESCE(cs.registration_status, 'PENDING') AS registration_status\nFROM (\n    SELECT '{{ $(\"When chat message received\").first().json.sessionId }}'::VARCHAR AS session_id\n) s\nLEFT JOIN chat_sessions cs\n    ON cs.session_id = s.session_id;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        528,
+        496
+      ],
+      "id": "3d2e6347-1bd7-4080-a179-2735fb93fdad",
+      "name": "Session Lookup"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "989baf11-752c-436c-932a-dbe6183121e4",
+              "name": "text",
+              "value": "Welcome to CloudDesk! Before I can help you, please share your registered email address so I can verify your account.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1424,
+        656
+      ],
+      "id": "5047a8c4-7b97-48c7-94ad-003961c86a7f",
+      "name": "Ask Email"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "e10d3039-1efa-4236-9caa-cb32013e10e8",
+              "leftValue": "={{ $(\"When chat message received\").first().json.chatInput }}",
+              "rightValue": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        976,
+        560
+      ],
+      "id": "bd432cc6-99d8-4579-8ae9-aa7ccd7aeea1",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n    c.customer_id,\n    c.name,\n    c.email,\n    c.subscription_plan,\n    c.account_status\nFROM (\n    SELECT LOWER(\n        '{{ $(\"When chat message received\").first().json.chatInput.replace(/'/g, \"''\") }}'\n    ) AS submitted_email\n) e\nLEFT JOIN customers c\n    ON LOWER(c.email) = e.submitted_email\nLIMIT 1;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1200,
+        464
+      ],
+      "id": "32e302e8-aa00-4ec2-82b9-48298e554221",
+      "name": "Verify Customer Email"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO chat_sessions (\n    session_id,\n    customer_id,\n    registration_status\n)\nVALUES (\n    '{{ $(\"When chat message received\").first().json.sessionId }}',\n    {{ $(\"Verify Customer Email\").first().json.customer_id }},\n    'REGISTERED'\n)\nON CONFLICT (session_id)\nDO UPDATE SET\n    customer_id = EXCLUDED.customer_id,\n    registration_status = 'REGISTERED'\nRETURNING\n    session_id,\n    customer_id,\n    registration_status,\n    pending_message;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1648,
+        368
+      ],
+      "id": "f6218f63-b8df-44a5-8120-ac776c791781",
+      "name": "Register Customer Session"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6ea998a5-7719-4b3f-91f3-37eac35853c7",
+              "name": "text",
+              "value": "={{ \"Your account has been successfully verified, \" + $(\"Verify Customer Email\").first().json.name + \"! You're all set. How can I help you today?\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2096,
+        416
+      ],
+      "id": "2c95de43-b70b-4939-a9f1-219a83d3502c",
+      "name": "Edit Fields1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "f8919cf9-b19d-450d-898f-2eb2eba88a28",
+              "leftValue": "={{ $json.registration_status }}",
+              "rightValue": "REGISTERED",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        752,
+        496
+      ],
+      "id": "b2954b7b-b4e1-4aa1-890e-0d790dddd226",
+      "name": "New or old session"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "defae243-91ca-4f87-b91b-7d4d315469c7",
+              "leftValue": "={{ $json.customer_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "number",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1424,
+        464
+      ],
+      "id": "2a879081-2466-4c11-b281-89de8d37ea24",
+      "name": "If Customer Exist"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d504f327-16bb-4aa8-9d08-01ec2781801b",
+              "name": "text",
+              "value": "I couldn't find an account associated with that email address. Please check your email and try again.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1648,
+        560
+      ],
+      "id": "1d852cad-ca2b-41da-8cd5-30a2edc9c872",
+      "name": "Invalid Email"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "\nWITH cleared AS (\n    UPDATE chat_sessions\n    SET pending_message = NULL\n    WHERE session_id = '{{ $(\"When chat message received\").first().json.sessionId }}'\n)\n\nINSERT INTO support_tickets (\n    session_id,\n    customer_id,\n    subject,\n    description,\n    category,\n    sentiment,\n    intent,\n    priority,\n    sla_hours,\n    status,\n    ai_response\n)\nVALUES (\n    '{{ $(\"When chat message received\").first().json.sessionId }}',\n    {{ $(\"Select Support Message\").first().json.customer_id }},\n    'Customer Support Request',\n    '{{ $(\"Select Support Message\").first().json.support_message.replace(/'/g, \"''\") }}',\n    '{{ $(\"Calculate SLA\").first().json.category }}',\n    '{{ $(\"Calculate SLA\").first().json.sentiment }}',\n    '{{ $(\"Calculate SLA\").first().json.intent }}',\n    '{{ $(\"Calculate SLA\").first().json.priority }}',\n    {{ $(\"Calculate SLA\").first().json.sla_hours }},\n    '{{ $(\"Calculate SLA\").first().json.requires_human ? \"ESCALATED\" : \"AUTO_RESOLVED\" }}',\n    '{{ $(\"AI Agent1\").first().json.output.replace(/'/g, \"''\") }}'\n)\nON CONFLICT (session_id)\nDO UPDATE SET\n    description = support_tickets.description || E'\\n\\n' || EXCLUDED.description,\n    category = EXCLUDED.category,\n    sentiment = EXCLUDED.sentiment,\n    intent = EXCLUDED.intent,\n    priority = EXCLUDED.priority,\n    sla_hours = EXCLUDED.sla_hours,\n    status = EXCLUDED.status,\n    ai_response = EXCLUDED.ai_response\nRETURNING ticket_id, status, priority, sla_hours;\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3696,
+        208
+      ],
+      "id": "2c7c152a-3b28-49ba-bd3e-84426eafceb6",
+      "name": "Create Ticket"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "eb58915d-4a9d-4d29-afb2-6b6d3ffa0960",
+              "leftValue": "={{ $json.ticket_id }}",
+              "rightValue": "ESCALATED",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        4144,
+        208
+      ],
+      "id": "f6eb5ddb-be29-4814-974f-a4ff6821c3ad",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "your-support-email@example.com",
+        "subject": "=[URGENT] CloudDesk Support Ticket #{{ $(\"Create Ticket\").first().json.ticket_id }}",
+        "message": "=A support ticket has been escalated.  Ticket ID: {{ $(\"Create Ticket\").first().json.ticket_id }} Customer: {{ $(\"Customer Lookup\").first().json.name }} Email: {{ $(\"Customer Lookup\").first().json.email }} Company: {{ $(\"Customer Lookup\").first().json.company_name }} Subscription: {{ $(\"Customer Lookup\").first().json.subscription_plan }}  Issue: {{ $(\"When chat message received\").first().json.chatInput }}  Category: {{ $(\"Calculate SLA\").first().json.category }} Priority: {{ $(\"Create Ticket\").first().json.priority }} SLA: {{ $(\"Create Ticket\").first().json.sla_hours }} hour(s)  Please review this ticket as soon as possible.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4368,
+        128
+      ],
+      "id": "90c6c29d-ce8a-46b3-b079-1c9c0fea0103",
+      "name": "Send a message"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO chat_sessions (\n    session_id,\n    pending_message,\n    registration_status\n)\nVALUES (\n    '{{ $(\"When chat message received\").first().json.sessionId }}',\n    '{{ $(\"When chat message received\").first().json.chatInput.replace(/'/g, \"''\") }}',\n    'PENDING'\n)\nON CONFLICT (session_id)\nDO UPDATE SET\n    pending_message = COALESCE(\n        chat_sessions.pending_message,\n        EXCLUDED.pending_message\n    )\nRETURNING session_id, pending_message;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1200,
+        656
+      ],
+      "id": "2f99b2e5-ad41-4b67-9118-ba100ee6062e",
+      "name": "Save Pending Message"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "210018ae-aa7a-4cb0-a375-4ba3a1a1da8d",
+              "leftValue": "={{ $json.pending_message }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1872,
+        368
+      ],
+      "id": "8b4dfcf3-e8dd-4165-a3b1-9ca163234c74",
+      "name": "If2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const customer = $input.first().json;\n\nconst currentMessage = $(\"When chat message received\").first().json.chatInput;\n\nconst supportMessage = customer.pending_message || currentMessage;\n\nreturn {\n  json: {\n    ...customer,\n    support_message: supportMessage\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        208
+      ],
+      "id": "14ecbe2f-a46a-4c73-9941-75a322143dd5",
+      "name": "Select Support Message"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE support_tickets\nSET escalation_notified = TRUE\nWHERE ticket_id = {{ $(\"Create Ticket\").first().json.ticket_id }}\n  AND status = 'ESCALATED'\n  AND escalation_notified = FALSE\nRETURNING ticket_id, status, priority, sla_hours;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        3920,
+        208
+      ],
+      "id": "0b2085d0-7f7b-44d1-a88e-edad39e58f31",
+      "name": "Check Escalation Notification",
+      "alwaysOutputData": true
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Session Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Customer Lookup": {
+      "main": [
+        [
+          {
+            "node": "Select Support Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Calculate SLA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge Base Retrival": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate SLA": {
+      "main": [
+        [
+          {
+            "node": "Knowledge Base Retrival",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Create Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        []
+      ]
+    },
+    "Session Lookup": {
+      "main": [
+        [
+          {
+            "node": "New or old session",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Email": {
+      "main": [
+        []
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Verify Customer Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Pending Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Customer Email": {
+      "main": [
+        [
+          {
+            "node": "If Customer Exist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Register Customer Session": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New or old session": {
+      "main": [
+        [
+          {
+            "node": "Customer Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Customer Exist": {
+      "main": [
+        [
+          {
+            "node": "Register Customer Session",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Ticket": {
+      "main": [
+        [
+          {
+            "node": "Check Escalation Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Pending Message": {
+      "main": [
+        [
+          {
+            "node": "Ask Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Customer Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Support Message": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Escalation Notification": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "nodeGroups": [],
+  "tags": []
+}
